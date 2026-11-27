@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>结构图 · VR</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #07070a; overflow: hidden; }
+  #graph { width: 100vw; height: 100vh; }
+</style>
+</head>
+<body>
+<div id="graph"></div>
+
+<!-- 关系表 -->
+<script src="data.js"></script>
+
+<!-- A-Frame 必须在图库之前加载：图库把它列为 peer dependency，自己不带 -->
+<script src="https://unpkg.com/aframe@1.5.0/dist/aframe-master.min.js"></script>
+<!-- VR 版的图库（底层是 A-Frame，不是 index.html 用的那个） -->
+<script src="https://unpkg.com/3d-force-graph-vr@3.1.2"></script>
+
+<script>
+// ===== 先检查三个依赖都到位了，否则直接在页面上说清楚，而不是黑屏 =====
+(function check() {
+  const missing = [];
+  if (typeof LINKS === 'undefined')         missing.push('data.js（关系表）');
+  if (typeof AFRAME === 'undefined')        missing.push('A-Frame');
+  if (typeof ForceGraphVR === 'undefined')  missing.push('3d-force-graph-vr（图库）');
+  if (!missing.length) return;
+  document.body.innerHTML =
+    '<div style="color:#ff6b6b;font:15px/1.8 system-ui,sans-serif;padding:2em;max-width:34em">' +
+    '<b>没加载成功：</b><br>' + missing.join('<br>') +
+    '<br><br>按 F12 打开 Network 标签刷新一次，看这几个文件的状态码。' +
+    '如果是 data.js，检查三个文件是不是在同一个文件夹。</div>';
+  throw new Error('依赖缺失：' + missing.join(', '));
+})();
+
+// ===== 从连线自动生成节点，并数出每个点的连接数 =====
+const nodeMap = new Map();
+function touch(name) {
+  if (!nodeMap.has(name)) nodeMap.set(name, { id: name, degree: 0 });
+  return nodeMap.get(name);
+}
+const links = LINKS.map(([source, target, weight = 1]) => {
+  touch(source).degree++;
+  touch(target).degree++;
+  return { source, target, weight };
+});
+const nodes = [...nodeMap.values()];
+const maxDegree = Math.max(1, ...nodes.map(n => n.degree));
+
+// 单色渐变：暗青 → 亮青（深色背景，亮 = 强）
+function shade(t) {
+  return `hsl(185, 70%, ${25 + t * 55}%)`;
+}
+
+
+// ===== 建图 =====
+const Graph = ForceGraphVR()(document.getElementById('graph'));
+Graph.graphData({ nodes, links });
+
+// VR 版底层和桌面版不同，个别参数它没有。
+// 下面逐条安全应用：不支持的会被自动跳过，并在 Console 里列出来，
+// 所以就算有不支持的也不会白屏。
+const skipped = [];
+function set(method, value) {
+  if (typeof Graph[method] === 'function') Graph[method](value);
+  else skipped.push(method);
+}
+
+set('backgroundColor', '#07070a');
+set('nodeLabel', 'id');
+set('nodeVal', n => n.degree);                      // 大小 = 连接数
+set('nodeColor', n => shade(n.degree / maxDegree)); // 颜色 = 强度
+set('nodeOpacity', 0.95);
+set('nodeResolution', 16);                          // 球面精度，低一点省性能
+set('linkColor', () => '#4a6a78');
+set('linkWidth', l => l.weight * 0.4);              // 粗细 = 关系强度
+set('linkDirectionalArrowLength', 3);               // 箭头 = 因果方向
+set('linkDirectionalArrowRelPos', 1);
+set('cooldownTicks', 120);                          // 跑 120 帧就停下，别一直飘
+
+// —— 下面两个是 VR 专属，先用库的默认值。
+//    进去发现图太大 / 太小 / 位置不对，再取消注释调：
+// set('glScale', 200);   // 整张图在场景里的大小，数字越大越大
+// set('yOffset', 1.5);   // 图悬浮的高度
+
+if (skipped.length) {
+  console.log('VR 版不支持、已跳过的参数：', skipped.join(', '));
+}
+
+// 边长 = 强度（越强越短）
+if (typeof Graph.d3Force === 'function') {
+  const linkForce = Graph.d3Force('link');
+  if (linkForce) linkForce.distance(l => 140 / l.weight);
+}
+</script>
+</body>
+</html>

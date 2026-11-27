@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>结构图 · 桌面</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #07070a; overflow: hidden; }
+  #graph { width: 100vw; height: 100vh; }
+</style>
+</head>
+<body>
+<div id="graph"></div>
+
+<!-- 关系表 -->
+<script src="data.js"></script>
+<!-- 桌面版的图库 -->
+<script src="https://unpkg.com/3d-force-graph"></script>
+
+<script>
+// ===== 从连线自动生成节点，并数出每个点的连接数 =====
+const nodeMap = new Map();
+function touch(name) {
+  if (!nodeMap.has(name)) nodeMap.set(name, { id: name, degree: 0 });
+  return nodeMap.get(name);
+}
+const links = LINKS.map(([source, target, weight = 1]) => {
+  touch(source).degree++;
+  touch(target).degree++;
+  return { source, target, weight };
+});
+const nodes = [...nodeMap.values()];
+const maxDegree = Math.max(1, ...nodes.map(n => n.degree));
+
+// 单色渐变：暗青 → 亮青（深色背景，亮 = 强）
+function shade(t) {
+  return `hsl(185, 70%, ${25 + t * 55}%)`;
+}
+
+
+// ===== 建图 =====
+const Graph = ForceGraph3D()(document.getElementById('graph'))
+  .graphData({ nodes, links })
+  .backgroundColor('#07070a')
+  .nodeLabel('id')
+  .nodeVal(n => n.degree)                             // 大小 = 连接数
+  .nodeColor(n => shade(n.degree / maxDegree))        // 颜色 = 强度
+  .nodeOpacity(0.95)
+  .linkColor(() => '#4a6a78')
+  .linkWidth(l => l.weight * 0.4)                     // 粗细 = 关系强度
+  .linkDirectionalArrowLength(3.5)                    // 箭头 = 因果方向
+  .linkDirectionalArrowRelPos(1)
+  .cooldownTicks(200);
+
+// 边长 = 强度（越强越短）
+Graph.d3Force('link').distance(l => 140 / l.weight);
+
+// 想让因果方向锁在竖直方向（因在上、果在下），取消下面这行的注释：
+// Graph.dagMode('td').dagLevelDistance(60);
+
+addEventListener('resize', () => {
+  Graph.width(innerWidth).height(innerHeight);
+});
+</script>
+</body>
+</html>
